@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitEase</title>
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            padding: 2rem; 
+            max-width: 800px; 
+            margin: auto; 
+            background-color: #f0f2f5;
+        }
+        .container {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        /* User Profile Section */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .user-info img {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+        }
+
+        /* Login Button */
+        .login-box {
+            text-align: center;
+            padding: 3rem;
+        }
+        .github-btn {
+            background-color: #24292e;
+            color: white;
+            padding: 12px 24px;
+            text-decoration: none;
+            border-radius: 6px;
+            font-weight: bold;
+            font-size: 16px;
+            display: inline-block;
+        }
+        .github-btn:hover { background-color: #000; }
+
+        .upload-box { 
+            border: 2px dashed #007bff; 
+            border-radius: 8px; 
+            padding: 2rem; 
+            text-align: center; 
+            margin-bottom: 1rem; 
+            background-color: #f8f9fa; 
+            display: none; /* Hidden until logged in */
+        }
+        .upload-box:hover { background-color: #e9ecef; }
+        
+        .result-box { 
+            white-space: pre-wrap; 
+            background: #282c34; 
+            color: #abb2bf; 
+            padding: 1.5rem; 
+            border-radius: 8px; 
+            margin-top: 1rem; 
+            min-height: 80px;
+            font-family: 'Courier New', Courier, monospace;
+            display: none;
+        }
+        button.action-btn { 
+            background-color: #007bff; 
+            color: white; 
+            border: none; 
+            padding: 12px 24px; 
+            border-radius: 6px; 
+            cursor: pointer; 
+            font-size: 16px; 
+            font-weight: bold;
+            margin-top: 15px;
+            width: 100%;
+        }
+        button.action-btn:hover { background-color: #0056b3; }
+        button.action-btn:disabled { background-color: #cccccc; cursor: not-allowed; }
+        
+        .selection-status {
+            margin-top: 15px;
+            font-weight: bold;
+            color: #28a745;
+            display: none;
+        }
+        .spinner {
+            display: none;
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #007bff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 15px auto;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .input-group { margin: 15px 0; padding: 10px; border: 1px solid #ddd; border-radius: 6px; background: white; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1 style="color: #333; margin: 0;">GitEase</h1>
+            <div id="authSection">
+                <!-- Filled dynamically via JS -->
+            </div>
+        </div>
+
+        <div id="loginPrompt" class="login-box">
+            <h2>Welcome to GitEase!</h2>
+            <p>Please log in with your GitHub account to upload your projects.</p>
+            <a href="/oauth2/authorization/github" class="github-btn">🔑 Login with GitHub</a>
+        </div>
+        
+        <div id="uploadSection" class="upload-box">
+            <p style="color: #666; margin-bottom: 20px;">Select your project folder or a ZIP file to check its Git status.</p>
+            
+            <div class="input-group">
+                <label style="font-weight: bold; display: block; margin-bottom: 8px;">📂 Select Project Folder</label>
+                <input type="file" id="folderInput" webkitdirectory directory multiple onchange="handleSelection()">
+            </div>
+            
+            <div class="input-group">
+                <label style="font-weight: bold; display: block; margin-bottom: 8px;">🗜️ OR Select ZIP File</label>
+                <input type="file" id="zipInput" accept=".zip" onchange="handleSelection()">
+            </div>
+            
+            <div id="selectionStatus" class="selection-status">
+                ✅ Files selected! You can now click "Check Git Status".
+            </div>
+
+            <button id="uploadBtn" class="action-btn" onclick="uploadFiles()" disabled>Check Git Status</button>
+            
+            <div id="loadingSpinner" class="spinner"></div>
+            <div id="loadingText" style="display: none; color: #666; font-weight: bold;">Uploading and analyzing files...</div>
+        </div>
+
+        <div id="result" class="result-box"></div>
+    </div>
+
+    <script>
+        // Check Authentication Status on Load
+        fetch('/api/user')
+            .then(res => res.json())
+            .then(user => {
+                if (user.authenticated) {
+                    document.getElementById('loginPrompt').style.display = 'none';
+                    document.getElementById('uploadSection').style.display = 'block';
+                    
+                    document.getElementById('authSection').innerHTML = `
+                        <div class="user-info">
+                            <img src="${user.avatar_url}" alt="Avatar">
+                            <span>Welcome, <b>${user.username}</b>!</span>
+                            <a href="/logout" style="color: #dc3545; text-decoration: none; font-size: 14px;">(Logout)</a>
+                        </div>
+                    `;
+                } else {
+                    document.getElementById('loginPrompt').style.display = 'block';
+                    document.getElementById('uploadSection').style.display = 'none';
+                }
+            });
+
+        const folderInput = document.getElementById('folderInput');
+        const zipInput = document.getElementById('zipInput');
+        const resultDiv = document.getElementById('result');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const selectionStatus = document.getElementById('selectionStatus');
+        const spinner = document.getElementById('loadingSpinner');
+        const loadingText = document.getElementById('loadingText');
+
+        function handleSelection() {
+            if (folderInput.files.length > 0 || zipInput.files.length > 0) {
+                selectionStatus.style.display = 'block';
+                uploadBtn.disabled = false;
+                resultDiv.style.display = 'none'; 
+            } else {
+                selectionStatus.style.display = 'none';
+                uploadBtn.disabled = true;
+            }
+        }
+
+        async function uploadFiles() {
+            let files = folderInput.files.length > 0 ? folderInput.files : zipInput.files;
+            if (files.length === 0) return;
+
+            uploadBtn.style.display = 'none';
+            selectionStatus.style.display = 'none';
+            spinner.style.display = 'block';
+            loadingText.style.display = 'block';
+            resultDiv.style.display = 'none';
+            
+            const formData = new FormData();
+
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                let relativePath = file.webkitRelativePath || file.name;
+                
+                if (relativePath.includes('/')) {
+                    relativePath = relativePath.substring(relativePath.indexOf('/') + 1);
+                }
+
+                if(relativePath.includes("node_modules/") || relativePath.includes("target/") || relativePath.includes(".idea/")) {
+                    continue;
+                }
+                formData.append("files", file, relativePath);
+            }
+
+            try {
+                const response = await fetch('/api/git/check-status', { method: 'POST', body: formData });
+                const text = await response.text();
+                
+                resultDiv.style.display = 'block';
+                if (response.ok) {
+                    resultDiv.innerText = text;
+                    resultDiv.style.color = '#98c379';
+                } else {
+                    resultDiv.innerText = "Error: " + text;
+                    resultDiv.style.color = '#e06c75';
+                }
+            } catch (error) {
+                resultDiv.style.display = 'block';
+                resultDiv.innerText = "Request failed: " + error.message;
+                resultDiv.style.color = '#e06c75';
+            } finally {
+                spinner.style.display = 'none';
+                loadingText.style.display = 'none';
+                uploadBtn.style.display = 'block';
+                uploadBtn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
