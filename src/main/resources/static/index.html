@@ -223,13 +223,29 @@
 
             try {
                 const response = await fetch('/api/git/check-status', { method: 'POST', body: formData });
-                const text = await response.text();
                 
                 resultDiv.style.display = 'block';
                 if (response.ok) {
-                    resultDiv.innerText = text;
-                    resultDiv.style.color = '#98c379';
+                    const data = await response.json();
+                    if (data.gitRepository) {
+                        resultDiv.innerText = data.message;
+                        resultDiv.style.color = '#98c379';
+                    } else {
+                        resultDiv.innerHTML = `
+<div style="background: linear-gradient(145deg, #2e3238, #21252b); border-radius: 12px; padding: 40px 20px; text-align: center; box-shadow: 0 8px 16px rgba(0,0,0,0.2); border: 1px solid #3e4451; white-space: normal; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
+    <div style="width: 80px; height: 80px; background: rgba(229, 192, 123, 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px auto;">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#e5c07b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+    </div>
+    <h2 style="color: #ffffff; margin: 0 0 12px 0; font-size: 24px; font-weight: 600;">Git Not Found</h2>
+    <p style="color: #abb2bf; margin: 0 0 30px 0; font-size: 16px; max-width: 400px; margin-left: auto; margin-right: auto; line-height: 1.5;">${data.message}</p>
+    <button id="initGitBtn" style="background: linear-gradient(145deg, #2ea043, #238636); color: white; border: 1px solid rgba(240,246,252,0.1); padding: 14px 36px; border-radius: 50px; font-size: 16px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; transition: all 0.2s ease; box-shadow: 0 4px 12px rgba(46,160,67,0.3);" onclick="initGit('${data.projectId}')" onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 16px rgba(46,160,67,0.4)'" onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 12px rgba(46,160,67,0.3)'">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM0 8a8 8 0 1116 0A8 8 0 010 8zm8.75-3.5a.75.75 0 00-1.5 0v2.75H4.5a.75.75 0 000 1.5h2.75v2.75a.75.75 0 001.5 0V8.75h2.75a.75.75 0 000-1.5H8.75V4.5z"></path></svg>
+        Initialize Repository
+    </button>
+</div>`;
+                    }
                 } else {
+                    const text = await response.text();
                     resultDiv.innerText = "Error: " + text;
                     resultDiv.style.color = '#e06c75';
                 }
@@ -242,6 +258,87 @@
                 loadingText.style.display = 'none';
                 uploadBtn.style.display = 'block';
                 uploadBtn.disabled = false;
+            }
+        }
+
+        async function initGit(projectId) {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = `
+<div style="background: linear-gradient(145deg, #2e3238, #21252b); border-radius: 12px; padding: 40px 20px; text-align: center; box-shadow: 0 8px 16px rgba(0,0,0,0.2); border: 1px solid #3e4451; white-space: normal; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
+    <h2 style="color: #ffffff; margin: 0 0 12px 0; font-size: 24px; font-weight: 600;">Create Remote Repository</h2>
+    <p style="color: #abb2bf; margin: 0 0 20px 0; font-size: 14px;">Enter a name for your new GitHub repository.</p>
+    <input type="text" id="repoNameInput" placeholder="e.g. my-awesome-project" style="padding: 12px; width: 80%; max-width: 300px; border-radius: 6px; border: 1px solid #555; background: #1e1e1e; color: white; margin-bottom: 20px;" />
+    <br>
+    <button style="background: linear-gradient(145deg, #2ea043, #238636); color: white; border: 1px solid rgba(240,246,252,0.1); padding: 12px 28px; border-radius: 50px; font-size: 16px; font-weight: 600; cursor: pointer; transition: all 0.2s ease;" onclick="createRemoteRepo('${projectId}')" onmouseover="this.style.opacity='0.9'" onmouseout="this.style.opacity='1'">
+        Create on GitHub
+    </button>
+</div>`;
+        }
+
+        async function createRemoteRepo(projectId) {
+            const repoName = document.getElementById('repoNameInput').value;
+            if(!repoName) {
+                alert("Please enter a repository name");
+                return;
+            }
+            
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = `<div style="text-align: center; color: #abb2bf; padding: 40px; font-family: 'Segoe UI', sans-serif;">⏳ Creating repository on GitHub...</div>`;
+            
+            try {
+                const response = await fetch('/api/git/create-repo', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ projectId, repoName })
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    showCommitUI(projectId, data.cloneUrl);
+                } else {
+                    const err = await response.text();
+                    resultDiv.innerHTML = `<div style="color: #e06c75; padding: 20px; font-family: 'Segoe UI', sans-serif;">Error: ${err}</div>`;
+                }
+            } catch (e) {
+                resultDiv.innerHTML = `<div style="color: #e06c75; padding: 20px; font-family: 'Segoe UI', sans-serif;">Error: ${e.message}</div>`;
+            }
+        }
+
+        function showCommitUI(projectId, cloneUrl) {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = `
+<div style="background: linear-gradient(145deg, #2e3238, #21252b); border-radius: 12px; padding: 40px 20px; text-align: center; box-shadow: 0 8px 16px rgba(0,0,0,0.2); border: 1px solid #3e4451; white-space: normal; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
+    <h2 style="color: #98c379; margin: 0 0 12px 0; font-size: 24px; font-weight: 600;">✅ Repository Created!</h2>
+    <p style="color: #abb2bf; margin: 0 0 20px 0; font-size: 14px;">Now, enter your commit message and confirm to push your code.</p>
+    <input type="text" id="commitMsgInput" value="Initial commit" style="padding: 12px; width: 80%; max-width: 300px; border-radius: 6px; border: 1px solid #555; background: #1e1e1e; color: white; margin-bottom: 20px;" />
+    <br>
+    <button style="background: linear-gradient(145deg, #007bff, #0056b3); color: white; border: 1px solid rgba(240,246,252,0.1); padding: 12px 28px; border-radius: 50px; font-size: 16px; font-weight: 600; cursor: pointer; transition: all 0.2s ease;" onclick="commitAndPush('${projectId}', '${cloneUrl}')" onmouseover="this.style.opacity='0.9'" onmouseout="this.style.opacity='1'">
+        Confirm & Push
+    </button>
+</div>`;
+        }
+
+        async function commitAndPush(projectId, cloneUrl) {
+            const commitMessage = document.getElementById('commitMsgInput').value;
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = `<div style="text-align: center; color: #abb2bf; padding: 40px; font-family: 'Segoe UI', sans-serif;">🚀 Initializing, committing, and pushing... This may take a moment.</div>`;
+            
+            try {
+                const response = await fetch('/api/git/commit-and-push', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ projectId, commitMessage, cloneUrl })
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    resultDiv.innerHTML = `<div style="color: #98c379; padding: 40px; text-align: center; font-family: 'Segoe UI', sans-serif;"><h2 style="font-size:32px;">🎉 Success!</h2><p style="white-space: pre-wrap; font-family: 'Courier New', monospace; color: #abb2bf; text-align: left; background: #1e1e1e; padding: 15px; border-radius: 8px;">${data.message}</p></div>`;
+                } else {
+                    const err = await response.text();
+                    resultDiv.innerHTML = `<div style="color: #e06c75; padding: 20px; font-family: 'Segoe UI', sans-serif;">Error: ${err}</div>`;
+                }
+            } catch (e) {
+                resultDiv.innerHTML = `<div style="color: #e06c75; padding: 20px; font-family: 'Segoe UI', sans-serif;">Error: ${e.message}</div>`;
             }
         }
     </script>
