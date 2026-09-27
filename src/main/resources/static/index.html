@@ -195,6 +195,11 @@
             }
         }
 
+        function getCsrfToken() {
+            const match = document.cookie.match(/XSRF-TOKEN=([^;]+)/);
+            return match ? decodeURIComponent(match[1]) : '';
+        }
+
         async function uploadFiles() {
             let files = folderInput.files.length > 0 ? folderInput.files : zipInput.files;
             if (files.length === 0) return;
@@ -222,9 +227,20 @@
             }
 
             try {
-                const response = await fetch('/api/git/check-status', { method: 'POST', body: formData });
+                const headers = {};
+                const csrfToken = getCsrfToken();
+                if (csrfToken) {
+                    headers['X-XSRF-TOKEN'] = csrfToken;
+                }
+
+                const response = await fetch('/api/git/check-status', { method: 'POST', headers, body: formData });
                 
                 resultDiv.style.display = 'block';
+                if (response.status === 401) {
+                    resultDiv.innerHTML = `<div style="color: #e06c75; padding: 20px; font-family: 'Segoe UI', sans-serif;">Session expired or unauthorized. Please <a href="/oauth2/authorization/github" style="color: #61afef;">log in with GitHub</a> again.</div>`;
+                    return;
+                }
+
                 if (response.ok) {
                     const data = await response.json();
                     if (data.gitRepository) {
@@ -286,12 +302,23 @@
             resultDiv.innerHTML = `<div style="text-align: center; color: #abb2bf; padding: 40px; font-family: 'Segoe UI', sans-serif;">⏳ Creating repository on GitHub...</div>`;
             
             try {
+                const headers = { 'Content-Type': 'application/json' };
+                const csrfToken = getCsrfToken();
+                if (csrfToken) {
+                    headers['X-XSRF-TOKEN'] = csrfToken;
+                }
+
                 const response = await fetch('/api/git/create-repo', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers,
                     body: JSON.stringify({ projectId, repoName })
                 });
                 
+                if (response.status === 401) {
+                    resultDiv.innerHTML = `<div style="color: #e06c75; padding: 20px; font-family: 'Segoe UI', sans-serif;">Session expired or unauthorized. Please <a href="/oauth2/authorization/github" style="color: #61afef;">log in with GitHub</a> again.</div>`;
+                    return;
+                }
+
                 if (response.ok) {
                     const data = await response.json();
                     showCommitUI(projectId, data.cloneUrl);
@@ -324,12 +351,23 @@
             resultDiv.innerHTML = `<div style="text-align: center; color: #abb2bf; padding: 40px; font-family: 'Segoe UI', sans-serif;">🚀 Initializing, committing, and pushing... This may take a moment.</div>`;
             
             try {
+                const headers = { 'Content-Type': 'application/json' };
+                const csrfToken = getCsrfToken();
+                if (csrfToken) {
+                    headers['X-XSRF-TOKEN'] = csrfToken;
+                }
+
                 const response = await fetch('/api/git/commit-and-push', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers,
                     body: JSON.stringify({ projectId, commitMessage, cloneUrl })
                 });
                 
+                if (response.status === 401) {
+                    resultDiv.innerHTML = `<div style="color: #e06c75; padding: 20px; font-family: 'Segoe UI', sans-serif;">Session expired or unauthorized. Please <a href="/oauth2/authorization/github" style="color: #61afef;">log in with GitHub</a> again.</div>`;
+                    return;
+                }
+
                 if (response.ok) {
                     const data = await response.json();
                     resultDiv.innerHTML = `<div style="color: #98c379; padding: 40px; text-align: center; font-family: 'Segoe UI', sans-serif;"><h2 style="font-size:32px;">🎉 Success!</h2><p style="white-space: pre-wrap; font-family: 'Courier New', monospace; color: #abb2bf; text-align: left; background: #1e1e1e; padding: 15px; border-radius: 8px;">${data.message}</p></div>`;

@@ -11,4 +11,6 @@ public class GitStatusResponse {
     private boolean isGitRepository;
     private String message;
     private String projectId;
+    private String currentBranch;
+    private java.util.List<String> branches;
 }
